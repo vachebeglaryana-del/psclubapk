@@ -22,50 +22,65 @@ jobs:
 
       - name: Prepare Android SDK
         run: |
+          set -e
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          CMDLINE_BIN=""
-          for p in \
-            "$SDK_ROOT/cmdline-tools/latest/bin" \
-            "$SDK_ROOT/cmdline-tools/bin" \
-            "$SDK_ROOT/tools/bin"
-          do
-            if [ -x "$p/sdkmanager" ]; then
-              CMDLINE_BIN="$p"
-              break
-            fi
-          done
-          if [ -z "$CMDLINE_BIN" ]; then
-            mkdir -p "$SDK_ROOT/cmdline-tools"
-            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
-            unzip -q /tmp/cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
-            mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
-            CMDLINE_BIN="$SDK_ROOT/cmdline-tools/latest/bin"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          if [ ! -d "$SDK_ROOT/cmdline-tools/latest" ]; then
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline.zip
+            unzip -q /tmp/cmdline.zip -d /tmp/cmdline
+            mv /tmp/cmdline/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
           fi
-          echo "$CMDLINE_BIN" >> "$GITHUB_PATH"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          yes | "$CMDLINE_BIN/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-          "$CMDLINE_BIN/sdkmanager" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0" >/dev/null
 
       - name: Copy www to assets
         run: |
           mkdir -p app/src/main/assets
-          cp -r www/* app/src/main/assets/
+          if [ -d "www" ]; then
+            cp -r www/* app/src/main/assets/ 2>/dev/null || true
+          fi
+
+      - name: Write clean AndroidManifest
+        run: |
+          mkdir -p app/src/main/res/values
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:label="@string/app_name"
+                  android:usesCleartextTraffic="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">PS Club Manager</string>
+          </resources>
+          EOF
 
       - name: Create Gradle Wrapper
         run: |
-          if [ ! -f gradlew ]; then
-            gradle wrapper --gradle-version 8.7
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.5 --distribution-type all
           fi
-          chmod +x gradlew
+          chmod +x ./gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew :app:assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ps-club-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-
+          path: app/build/outputs/apk/debug/*.apk
