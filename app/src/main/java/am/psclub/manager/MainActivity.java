@@ -1,6 +1,3 @@
-package am.psclub.manager;
-
-import android.os.Bundle;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
