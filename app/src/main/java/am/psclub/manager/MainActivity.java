@@ -6,7 +6,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.appcompat.app.AppCompatActivity;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends import android.app.Activity;
+
     private WebView webView;
 
     @Override
